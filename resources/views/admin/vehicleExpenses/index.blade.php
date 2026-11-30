@@ -156,6 +156,10 @@
                                     <input aria-label="Filtrar grupo" class="search" type="text" placeholder="{{ trans('global.search') }}">
                                 </td><td></td></tr></thead>
                     </table>
+                    <div class="vehicle-expense-horizontal-control" hidden>
+                        <label for="vehicle-expense-horizontal-position">Deslizar colunas</label>
+                        <input id="vehicle-expense-horizontal-position" type="range" min="0" max="0" value="0" aria-label="Deslizar colunas da tabela">
+                    </div>
                 </div>
             </div>
         </div>
@@ -165,6 +169,17 @@
 @section('scripts')
 @parent
 <style>
+    .vehicle-expense-horizontal-control {
+        position: sticky;
+        bottom: 0;
+        z-index: 10;
+        padding: 8px 12px;
+        background: #fff;
+        border: 1px solid #ddd;
+        box-shadow: 0 -2px 5px rgba(0, 0, 0, .08);
+    }
+    .vehicle-expense-horizontal-control label { font-size: 12px; margin-bottom: 4px; }
+    .vehicle-expense-horizontal-control input { width: 100%; cursor: ew-resize; }
     .datatable-VehicleExpense tbody tr.is-clickable {
         cursor: pointer;
     }
@@ -285,6 +300,29 @@
             lengthMenu: [[10, 25, 50, 100, 10000], [10, 25, 50, 100, 10000]],
         };
         let table = $('.datatable-VehicleExpense').DataTable(dtOverrideGlobals);
+
+        const horizontalControl = document.querySelector('.vehicle-expense-horizontal-control');
+        const horizontalPosition = document.getElementById('vehicle-expense-horizontal-position');
+        const scrollBody = table.table().container().querySelector('.dataTables_scrollBody');
+        function syncHorizontalControl() {
+            if (!scrollBody) return;
+            const maximum = Math.max(0, scrollBody.scrollWidth - scrollBody.clientWidth);
+            horizontalControl.hidden = maximum <= 1;
+            horizontalPosition.max = maximum;
+            horizontalPosition.value = scrollBody.scrollLeft;
+        }
+        horizontalPosition.addEventListener('input', function () {
+            if (scrollBody) scrollBody.scrollLeft = Number(this.value);
+        });
+        if (scrollBody) scrollBody.addEventListener('scroll', syncHorizontalControl);
+        table.on('draw.dt column-sizing.dt column-visibility.dt', syncHorizontalControl);
+        $(window).on('resize.vehicleExpenseHorizontalControl', syncHorizontalControl);
+        if (scrollBody && window.ResizeObserver) {
+            const horizontalObserver = new ResizeObserver(syncHorizontalControl);
+            horizontalObserver.observe(scrollBody);
+            horizontalObserver.observe(table.table().node());
+        }
+        syncHorizontalControl();
 
         const loadedState = table.state.loaded();
         if (loadedState && loadedState.columns) {
