@@ -303,9 +303,19 @@
 
         const horizontalControl = document.querySelector('.vehicle-expense-horizontal-control');
         const horizontalPosition = document.getElementById('vehicle-expense-horizontal-position');
-        const scrollBody = table.table().container().querySelector('.dataTables_scrollBody');
+        let scrollBody = null;
         function syncHorizontalControl() {
-            if (!scrollBody) return;
+            const currentBody = $('.datatable-VehicleExpense').closest('.dataTables_wrapper').find('.dataTables_scrollBody')[0];
+            if (!currentBody) return;
+            if (scrollBody !== currentBody) {
+                scrollBody = currentBody;
+                scrollBody.addEventListener('scroll', syncHorizontalControl);
+                if (window.ResizeObserver) {
+                    const observer = new ResizeObserver(syncHorizontalControl);
+                    observer.observe(scrollBody);
+                    observer.observe(scrollBody.querySelector('table'));
+                }
+            }
             const maximum = Math.max(0, scrollBody.scrollWidth - scrollBody.clientWidth);
             horizontalControl.hidden = maximum <= 1;
             horizontalPosition.max = maximum;
@@ -314,14 +324,8 @@
         horizontalPosition.addEventListener('input', function () {
             if (scrollBody) scrollBody.scrollLeft = Number(this.value);
         });
-        if (scrollBody) scrollBody.addEventListener('scroll', syncHorizontalControl);
         table.on('draw.dt column-sizing.dt column-visibility.dt', syncHorizontalControl);
         $(window).on('resize.vehicleExpenseHorizontalControl', syncHorizontalControl);
-        if (scrollBody && window.ResizeObserver) {
-            const horizontalObserver = new ResizeObserver(syncHorizontalControl);
-            horizontalObserver.observe(scrollBody);
-            horizontalObserver.observe(table.table().node());
-        }
         syncHorizontalControl();
 
         const loadedState = table.state.loaded();
