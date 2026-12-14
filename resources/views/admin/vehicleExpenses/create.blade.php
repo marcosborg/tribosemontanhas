@@ -10,6 +10,17 @@
                 <div class="panel-body">
                     <form method="POST" action="{{ route('admin.vehicle-expenses.store') }}" enctype="multipart/form-data">
                         @csrf
+                        <div class="form-group {{ $errors->has('files') ? 'has-error' : '' }}">
+                            <label for="files">Fatura / documentos</label>
+                            <div class="needsclick dropzone" id="files-dropzone">
+                                <div class="dz-message">Arraste a fatura PDF para aqui ou clique para escolher um ficheiro</div>
+                            </div>
+                            <p id="invoice-status" role="status" class="help-block">O primeiro PDF com texto pode preencher os dados de uma viatura. Reveja os campos antes de guardar. Máximo de 5 MB por ficheiro.</p>
+                            @if($errors->has('files'))
+                                <span class="help-block" role="alert">{{ $errors->first('files') }}</span>
+                            @endif
+                            <span class="help-block">{{ trans('cruds.vehicleExpense.fields.files_helper') }}</span>
+                        </div>
                         <div class="form-group {{ $errors->has('is_group_expense') ? 'has-error' : '' }}">
                             <div>
                                 <input type="hidden" name="is_group_expense" value="0">
@@ -57,7 +68,7 @@
                             <label class="required">{{ trans('cruds.vehicleExpense.fields.expense_type') }}</label>
                             @foreach(App\Models\VehicleExpense::EXPENSE_TYPE_RADIO as $key => $label)
                                 <div>
-                                    <input type="radio" id="expense_type_{{ $key }}" name="expense_type" value="{{ $key }}" {{ old('expense_type', array_key_first(App\Models\VehicleExpense::EXPENSE_TYPE_RADIO)) === (string) $key ? 'checked' : '' }} required>
+                                    <input type="radio" id="expense_type_{{ $key }}" name="expense_type" value="{{ $key }}" {{ old('expense_type') === (string) $key ? 'checked' : '' }} required>
                                     <label for="expense_type_{{ $key }}" style="font-weight: 400">{{ $label }}</label>
                                 </div>
                             @endforeach
@@ -81,14 +92,6 @@
                                 <span class="help-block" role="alert">{{ $errors->first('description') }}</span>
                             @endif
                             <span class="help-block">{{ trans('cruds.vehicleExpense.fields.description_helper') }}</span>
-                        </div>
-                        <div class="form-group {{ $errors->has('files') ? 'has-error' : '' }}">
-                            <label for="files">Fatura / documentos</label>
-                            <div class="needsclick dropzone" id="files-dropzone"></div>
-                            @if($errors->has('files'))
-                                <span class="help-block" role="alert">{{ $errors->first('files') }}</span>
-                            @endif
-                            <span class="help-block">{{ trans('cruds.vehicleExpense.fields.files_helper') }}</span>
                         </div>
                         <div class="form-group {{ $errors->has('payment_reference') ? 'has-error' : '' }}">
                             <label for="payment_reference">Referencia pagamento</label>
@@ -300,7 +303,7 @@
 </script>
 
 <script>
-    var uploadedFilesMap = {}
+    var invoiceModule = import(@json(asset('js/vehicle-invoice.js')))
     Dropzone.options.filesDropzone = {
         url: '{{ route('admin.vehicle-expenses.storeMedia') }}',
         maxFilesize: 5,
@@ -312,29 +315,16 @@
             size: 5
         },
         success: function (file, response) {
-            $('form').append('<input type="hidden" name="files[]" value="' + response.name + '">')
-            uploadedFilesMap[file.name] = response.name
+            file.attachment = $('<input>', {type: 'hidden', name: 'files[]'}).val(response.name).appendTo(this.element.closest('form'))
         },
         removedfile: function (file) {
             file.previewElement.remove()
-            var name = ''
-            if (typeof file.file_name !== 'undefined') {
-                name = file.file_name
-            } else {
-                name = uploadedFilesMap[file.name]
-            }
-            $('form').find('input[name="files[]"][value="' + name + '"]').remove()
+            if (file.attachment) file.attachment.remove()
         },
         init: function () {
-@if(isset($vehicleExpense) && $vehicleExpense->files)
-            var files = {!! json_encode($vehicleExpense->files) !!}
-            for (var i in files) {
-                var file = files[i]
-                this.options.addedfile.call(this, file)
-                file.previewElement.classList.add('dz-complete')
-                $('form').append('<input type="hidden" name="files[]" value="' + file.file_name + '">')
-            }
-@endif
+            invoiceModule.then(module => module.bindInvoice(this)).catch(() => {
+                $('#invoice-status').text('Leitura automática indisponível. Preencha os campos manualmente.')
+            })
         },
         error: function (file, response) {
             if ($.type(response) === 'string') {
