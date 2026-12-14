@@ -31,3 +31,19 @@ test('reconstruct visual order', () => {
     const cell = (str,x,y) => ({str,transform:[1,0,0,1,x,y]})
     assert.deepEqual(invoiceLines([cell('40,00',80,30),cell('TOTAL',20,29),cell('Pneus',20,60)]),['Pneus','TOTAL 40,00'])
 })
+
+test('company expense ignores the vehicle even when printed on the invoice', () => {
+    assert.deepEqual(parseInvoice(invoice), {
+        expense_type:'Penus', date:'2026-10-12', value:'32.52', vat:'23.00', final_value:'40.00'
+    })
+})
+
+test('company categories without a plate and ambiguous invoices', () => {
+    const lines = ['Serviços de limpeza', 'Data da fatura: 02/12/2026', 'Base tributável 100,00', 'Total 123,00']
+    assert.deepEqual(parseInvoice(lines), {
+        expense_type:'Limpeza', date:'2026-12-02', value:'100.00', vat:'23.00', final_value:'123.00'
+    })
+    assert.equal(parseInvoice([...lines, 'Facebook Ads']).expense_type, undefined)
+    assert.equal(parseInvoice(['GestTVDE']).expense_type, 'GestTVDE')
+    assert.equal(parseInvoice(['GestTVDE'], plates).expense_type, undefined)
+})

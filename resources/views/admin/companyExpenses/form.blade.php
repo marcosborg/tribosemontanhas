@@ -19,10 +19,29 @@
 </div>
 
 <div id="accounting_fields">
+    <div class="form-group {{ $errors->has('documents') ? 'has-error' : '' }}">
+        <label for="documents">Fatura / documentos</label>
+        @if($companyExpense)
+            <input class="form-control" type="file" name="documents[]" id="documents" multiple>
+        @else
+            <div class="well" style="border:2px dashed #888; text-align:center; position:relative">
+                <p>Arraste a fatura PDF para aqui ou clique para escolher ficheiros</p>
+                <input type="file" name="documents[]" id="documents" multiple aria-describedby="invoice-status"
+                       style="position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer">
+            </div>
+            <div id="document-names" style="overflow-wrap:anywhere"></div>
+            <button type="button" class="btn btn-default btn-xs" id="clear-documents" hidden>Remover anexos</button>
+            <p id="invoice-status" role="status" class="help-block">O primeiro PDF com texto pode preencher a rubrica, a data e os valores. Máximo de 10 MB por ficheiro.</p>
+            @error('documents.*')<span class="help-block text-danger">{{ $message }}</span>@enderror
+        @endif
+        @if($companyExpense && $companyExpense->files->isNotEmpty())
+            <ul style="margin-top:10px">@foreach($companyExpense->files as $file)<li><a href="{{ $file->getUrl() }}" target="_blank">{{ $file->file_name }}</a></li>@endforeach</ul>
+        @endif
+    </div>
     <div class="form-group {{ $errors->has('expense_type') ? 'has-error' : '' }}">
         <label class="required">Tipo de despesa</label>
         @foreach(App\Models\CompanyExpense::EXPENSE_TYPE_RADIO as $key => $label)
-            <div><input type="radio" id="expense_type_{{ $loop->index }}" name="expense_type" value="{{ $key }}" {{ old('expense_type', $companyExpense->expense_type ?? array_key_first(App\Models\CompanyExpense::EXPENSE_TYPE_RADIO)) === (string) $key ? 'checked' : '' }}>
+            <div><input type="radio" required id="expense_type_{{ $loop->index }}" name="expense_type" value="{{ $key }}" {{ old('expense_type', $companyExpense->expense_type ?? null) === (string) $key ? 'checked' : '' }}>
                 <label for="expense_type_{{ $loop->index }}" style="font-weight:400">{{ $label }}</label></div>
         @endforeach
         @if($errors->has('expense_type'))<span class="help-block">{{ $errors->first('expense_type') }}</span>@endif
@@ -33,13 +52,6 @@
         @if($errors->has('date'))<span class="help-block">{{ $errors->first('date') }}</span>@endif
     </div>
     <div class="form-group"><label for="description">Descrição</label><textarea class="form-control ckeditor" name="description" id="description">{!! old('description', $companyExpense->description ?? '') !!}</textarea></div>
-    <div class="form-group {{ $errors->has('documents') ? 'has-error' : '' }}">
-        <label for="documents">Fatura / documentos</label>
-        <input class="form-control" type="file" name="documents[]" id="documents" multiple>
-        @if($companyExpense && $companyExpense->files->isNotEmpty())
-            <ul style="margin-top:10px">@foreach($companyExpense->files as $file)<li><a href="{{ $file->getUrl() }}" target="_blank">{{ $file->file_name }}</a></li>@endforeach</ul>
-        @endif
-    </div>
     <div class="form-group"><label for="payment_reference">Referência de pagamento</label><input class="form-control" name="payment_reference" id="payment_reference" value="{{ old('payment_reference', $companyExpense->payment_reference ?? '') }}"></div>
     <div class="form-group"><label for="pay_to">Pagar a</label><input class="form-control" name="pay_to" id="pay_to" value="{{ old('pay_to', $companyExpense->pay_to ?? '') }}"></div>
     <div class="form-group"><input type="hidden" name="is_paid" value="0"><input type="checkbox" name="is_paid" id="is_paid" value="1" {{ old('is_paid', $companyExpense->is_paid ?? false) ? 'checked' : '' }}> <label for="is_paid" style="font-weight:400">Já pago</label></div>
@@ -80,4 +92,10 @@ $(function () {
     toggleExpenseMode();
 });
 </script>
+@unless($companyExpense)
+<script type="module">
+    import { bindCompanyInvoice } from "{{ asset('js/vehicle-invoice.js') }}?v=company1"
+    bindCompanyInvoice(document.getElementById('documents'))
+</script>
+@endunless
 @endsection

@@ -88,27 +88,65 @@ function amounts(lines) {
     return {value:(base/100).toFixed(2), vat:vat.toFixed(2), final_value:(total/100).toFixed(2)}
 }
 
-export function parseInvoice(raw, plates) {
+const companyRubrics = [
+    ...rubrics,
+    [/\b(advogados?|servicos juridicos|honorarios de advocacia)\b/, 'Advogados'],
+    [/\b(facebook ads|meta ads|meta platforms ireland)\b/, 'Facebook ADS'],
+    [/\bgest\s?tvde\b/, 'GestTVDE'],
+    [/\bseguro de vida\b/, 'Seguro Vida Banco'],
+    [/\b(servicos de limpeza|limpeza de escritorios)\b/, 'Limpeza'],
+    [/\b(subscricao tesla|tesla premium connectivity)\b/, 'Subscrição Tesla']
+]
+
+export function parseInvoice(raw, plates = null) {
     const lines = raw.map(s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim())
     const text = lines.join('\n')
-    const matches = plates.filter(({value,text:label}) => {
+    const matches = (plates ?? []).filter(({value,text:label}) => {
         const id = label.toLowerCase().replace(/[^a-z0-9]/g,'')
         return value && id.length === 6 && new RegExp('\\b'+id.match(/../g).join('[ .–-]*')+'\\b').test(text)
     })
     return {
-        vehicle_item_id:unique(matches.map(option => option.value)),
-        expense_type:unique(rubrics.filter(([pattern]) => pattern.test(text)).map(([,key]) => key)),
+        ...(plates && {vehicle_item_id:unique(matches.map(option => option.value))}),
+        expense_type:unique((plates ? rubrics : companyRubrics).filter(([pattern]) => pattern.test(text)).map(([,key]) => key)),
         date:invoiceDate(lines),
         ...amounts(lines)
     }
 }
 
 export function bindInvoice(zone) {
-    const form = zone.element.closest('form')
+    bindForm(zone.element.closest('form'), zone)
+}
+
+export function bindCompanyInvoice(input) {
+    const {read, remove} = bindForm(input.form)
+    const clear = document.getElementById('clear-documents')
+    let pdf
+    input.addEventListener('change', () => {
+        if (pdf) remove(pdf)
+        clear.hidden = !input.files.length
+        document.getElementById('document-names').textContent = [...input.files].map(file => file.name).join(', ')
+        pdf = [...input.files].find(isPdf)
+        const oversized = [...input.files].some(file => file.size > 10 * 1024 * 1024)
+        input.setCustomValidity(oversized ? 'Máximo de 10 MB por ficheiro.' : '')
+        if (oversized) input.reportValidity()
+        else if (pdf) read(pdf)
+    })
+    clear.addEventListener('click', () => {
+        input.value = ''
+        input.dispatchEvent(new Event('change'))
+    })
+}
+
+function isPdf(file) {
+    return /\.pdf$/i.test(file.name) || file.type === 'application/pdf'
+}
+
+function bindForm(form, zone = null) {
     const fields = form.elements
     const status = document.getElementById('invoice-status')
     const totals = ['value','vat','final_value']
-    const labels = {vehicle_item_id:'matrícula', expense_type:'rubrica', date:'data', value:'valores'}
+    const labels = {expense_type:'rubrica', date:'data', value:'valores'}
+    if (zone) labels.vehicle_item_id = 'matrícula'
     const dirty = new Set()
     let current, reading = false, originals = {}
     function protect(event) {
@@ -137,12 +175,9 @@ export function bindInvoice(zone) {
         }
     }
     function busy() {
-        form.querySelector('[type=submit]').disabled = reading || zone.getUploadingFiles().length > 0 || zone.getQueuedFiles().length > 0
+        form.querySelector('[type=submit]').disabled = reading || zone?.getUploadingFiles().length > 0 || zone?.getQueuedFiles().length > 0
     }
-    zone.on('sending', busy)
-    zone.on('complete', busy)
-    zone.on('error', () => { status.textContent = 'Falha no envio. Verifique o ficheiro antes de guardar.' })
-    zone.on('removedfile', file => {
+    function remove(file) {
         if (file !== current) return
         current = null
         reading = false
@@ -150,10 +185,10 @@ export function bindInvoice(zone) {
         originals = {}
         status.textContent = 'PDF removido. Verifique os campos antes de guardar.'
         busy()
-    })
-    zone.on('success', async file => {
-        if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return
-        if (current || form.querySelector('#is_group_expense').checked) {
+    }
+    async function read(file) {
+        if (!isPdf(file)) return
+        if (current || form.querySelector('#is_group_expense')?.checked) {
             status.textContent = 'PDF anexado. A leitura automática aplica-se apenas ao primeiro PDF de uma despesa individual.'
             return
         }
@@ -162,9 +197,9 @@ export function bindInvoice(zone) {
         busy()
         status.textContent = 'A ler a fatura…'
         try {
-            const result = await readInvoice(file, [...fields.vehicle_item_id.options])
+            const result = await readInvoice(file, zone ? [...fields.vehicle_item_id.options] : null)
             if (file !== current) return
-            if (form.querySelector('#is_group_expense').checked) {
+            if (form.querySelector('#is_group_expense')?.checked) {
                 status.textContent = 'Despesa em grupo. Preencha os valores por viatura.'
                 return
             }
@@ -181,12 +216,20 @@ export function bindInvoice(zone) {
             }
             apply(values)
             status.textContent = missing.length ? 'Confirme ou preencha manualmente: ' + missing.join(', ') + '.' :
-                'Matrícula, rubrica, data e valores preenchidos. Pode editar tudo antes de guardar.'
+                (zone ? 'Matrícula, rubrica' : 'Rubrica') + ', data e valores preenchidos. Pode editar tudo antes de guardar.'
         } catch {
             if (file === current) status.textContent = 'Não foi possível ler o PDF. Preencha os campos manualmente.'
         } finally {
             if (file === current) reading = false
             busy()
         }
-    })
+    }
+    if (zone) {
+        zone.on('sending', busy)
+        zone.on('complete', busy)
+        zone.on('error', () => { status.textContent = 'Falha no envio. Verifique o ficheiro antes de guardar.' })
+        zone.on('removedfile', remove)
+        zone.on('success', read)
+    }
+    return {read, remove}
 }
