@@ -71,6 +71,25 @@ class CarTrackClassificationService
         return $carTrack->refresh();
     }
 
+    public function resolvePendingForUsage(VehicleUsage $usage): void
+    {
+        CarTrack::query()
+            ->where('vehicle_item_id', $usage->vehicle_item_id)
+            ->where('classification_status', self::STATUS_MANUAL)
+            ->whereIn('classification_reason', ['missing_usage', 'missing_driver'])
+            ->where('date', '>=', $usage->start_date)
+            ->when($usage->end_date, fn ($query, $end) => $query->where('date', '<=', $end))
+            ->eachById(fn (CarTrack $track) => $this->resolvePendingDriver($track));
+    }
+
+    public function resolvePendingDriver(CarTrack $track): void
+    {
+        $classification = $this->classify($track->license_plate, $track->date);
+        if ($classification['classification_status'] === self::STATUS_DRIVER) {
+            CarTrack::whereKey($track->id)->where('classification_status', self::STATUS_MANUAL)->update($classification);
+        }
+    }
+
     public function classifyCompanyExpense(?string $licensePlate, string $reason): array
     {
         $vehicle = $this->findVehicle($licensePlate);

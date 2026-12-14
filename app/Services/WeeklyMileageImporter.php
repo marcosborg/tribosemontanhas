@@ -193,7 +193,7 @@ class WeeklyMileageImporter
                 ]);
                 $expense->save();
 
-                if ($distance !== null) {
+                if (!$this->validateParkedWeek($expense, $week) && $distance !== null) {
                     $this->syncAllocations($expense, $week);
                 }
                 $expense->refresh();
@@ -205,6 +205,51 @@ class WeeklyMileageImporter
         });
 
         return $summary;
+    }
+
+    public function validateParkedWeek(WeeklyVehicleExpense $expense, TvdeWeek $week): bool
+    {
+        if ((float) $expense->distance_km > 0 || $expense->allocations()->where('is_manual', true)->exists()) {
+            return false;
+        }
+
+        $start = Carbon::parse($this->weekDate($week, 'start_date'))->startOfDay();
+        $end = Carbon::parse($this->weekDate($week, 'end_date'))->endOfDay();
+        $usages = VehicleUsage::where('vehicle_item_id', $expense->vehicle_item_id)
+            ->activeBetween($start, $end)
+            ->orderBy('start_date')
+            ->get();
+
+        $coveredUntil = $start;
+        foreach ($usages as $usage) {
+            $types = json_decode((string) $usage->usage_exceptions, true);
+            $types = is_array($types) ? $types : [$usage->usage_exceptions];
+            if (!$types || array_diff($types, ['maintenance', 'accident', 'unassigned'])) {
+                return false;
+            }
+            if (Carbon::parse($usage->start_date)->gt($coveredUntil)) {
+                return false;
+            }
+            $usageEnd = $usage->getEffectiveEnd($end);
+            if ($usageEnd->gte($coveredUntil)) {
+                $coveredUntil = $usageEnd->copy()->addSecond();
+            }
+        }
+        if ($coveredUntil->lte($end)) {
+            return false;
+        }
+
+        $expense->allocations()->delete();
+        $expense->update([
+            'driver_id' => null,
+            'status' => WeeklyVehicleExpense::STATUS_READY,
+            'status_reason' => 'Sem motorista na semana',
+            'distance_km' => 0,
+            'weekly_km' => 0,
+            'extra_km' => 0,
+        ]);
+
+        return true;
     }
 
     private function syncAllocations(WeeklyVehicleExpense $expense, TvdeWeek $week): void

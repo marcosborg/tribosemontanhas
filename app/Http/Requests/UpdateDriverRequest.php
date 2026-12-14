@@ -122,7 +122,7 @@ class UpdateDriverRequest extends FormRequest
                 'string',
                 'nullable',
             ],
-            'weekly_km_allowance' => ['nullable', 'numeric', 'min:0'],
+            'weekly_km_allowance' => ['required', 'numeric', 'min:0'],
         ];
     }
 }

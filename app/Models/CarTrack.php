@@ -12,6 +12,7 @@ class CarTrack extends Model
     use SoftDeletes, HasFactory;
 
     public const CLASSIFICATION_REASONS = [
+        'manual_driver' => 'Motorista atribuído manualmente',
         'normal_driver' => 'Motorista responsavel',
         'management_vehicle' => 'Viatura de gestao',
         'personal_usage' => 'Utilizacao pessoal',

@@ -12,6 +12,8 @@ use App\Models\VehicleUsage;
 use App\Models\CarHire;
 use App\Models\TvdeActivity;
 use App\Models\TvdeWeek;
+use App\Services\CarTrackClassificationService;
+use Illuminate\Support\Facades\DB;
 use Gate;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -176,7 +178,12 @@ class VehicleUsageController extends Controller
             return $this->overlapValidationResponse($request);
         }
 
-        $newUsage = VehicleUsage::create($request->all());
+        $newUsage = DB::transaction(function () use ($request) {
+            $usage = VehicleUsage::create($request->all());
+            app(CarTrackClassificationService::class)->resolvePendingForUsage($usage);
+
+            return $usage;
+        });
 
         return redirect()->route('admin.vehicle-usages.index')
             ->with('success', "UtilizaÃ‡ÃµÃ‡Å“o criada com sucesso (ID {$newUsage->id}).");
@@ -205,7 +212,10 @@ class VehicleUsageController extends Controller
             return $this->overlapValidationResponse($request);
         }
 
-        $vehicleUsage->update($request->all());
+        DB::transaction(function () use ($request, $vehicleUsage) {
+            $vehicleUsage->update($request->all());
+            app(CarTrackClassificationService::class)->resolvePendingForUsage($vehicleUsage);
+        });
 
         return redirect()->route('admin.vehicle-usages.index');
     }

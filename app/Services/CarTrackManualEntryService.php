@@ -33,6 +33,14 @@ class CarTrackManualEntryService
                 }
             } else {
                 $classification = $classifier->classify($data['license_plate'] ?? null, $data['date']);
+                if (!empty($data['driver_id'])) {
+                    $classification = array_replace($classification, [
+                        'classification_status' => CarTrackClassificationService::STATUS_DRIVER,
+                        'classification_reason' => 'manual_driver',
+                        'driver_id' => $data['driver_id'],
+                        'company_id' => null,
+                    ]);
+                }
             }
             if ($classification['classification_status'] !== $destination) {
                 throw ValidationException::withMessages([$destination === 'company' ? 'company_id' : 'license_plate' => $destination === 'company'

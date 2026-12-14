@@ -79,7 +79,7 @@ class WeeklyVehicleExpensesController extends Controller
             $table->addColumn('drivers', fn ($row) => $row->allocations->map(fn ($allocation) => e(optional($allocation->driver)->name) . ' (' . number_format((float) $allocation->allocated_km, 2, ',', ' ') . ' km)')->implode('<br>'));
             $table->editColumn('source', fn ($row) => $row->source === WeeklyVehicleExpense::SOURCE_TESLA ? 'Tesla' : 'CarTrack');
             $table->editColumn('status', fn ($row) => match ($row->status) {
-                WeeklyVehicleExpense::STATUS_READY => '<span class="label label-success">Validado</span>',
+                WeeklyVehicleExpense::STATUS_READY => '<span class="label label-success">Validado</span>' . ($row->status_reason ? '<br><small>' . e($row->status_reason) . '</small>' : ''),
                 WeeklyVehicleExpense::STATUS_BASELINE => '<span class="label label-info">Leitura base</span>',
                 default => '<span class="label label-warning">Revisão</span>' . ($row->status_reason ? '<br><small>' . e($row->status_reason) . '</small>' : ''),
             });

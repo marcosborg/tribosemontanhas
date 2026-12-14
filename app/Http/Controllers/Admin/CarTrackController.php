@@ -189,7 +189,9 @@ class CarTrackController extends Controller
         $carTrack->load('tvde_week');
 
         $companies = \App\Models\Company::orderBy('name')->pluck('name', 'id');
-        return view('admin.carTracks.edit', compact('carTrack', 'tvde_weeks', 'companies'));
+        $drivers = \App\Models\Driver::orderBy('name')->pluck('name', 'id');
+
+        return view('admin.carTracks.edit', compact('carTrack', 'tvde_weeks', 'companies', 'drivers'));
     }
 
     public function update(

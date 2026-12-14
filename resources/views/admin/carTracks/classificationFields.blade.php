@@ -8,6 +8,18 @@
     <span class="help-block">O motorista é identificado automaticamente pela matrícula e pela utilização da viatura na data indicada.</span>
     @error('destination')<span class="help-block">{{ $message }}</span>@enderror
 </div>
+@isset($drivers)
+    <div id="driver-classification-fields" class="form-group">
+        <label for="driver_id">Motorista</label>
+        <select class="form-control" id="driver_id" name="driver_id">
+            <option value="">Atribuir pela utilização da viatura</option>
+            @foreach($drivers as $id => $name)
+                <option value="{{ $id }}" {{ (string) old('driver_id', $carTrack->classification_reason === 'manual_driver' ? $carTrack->driver_id : '') === (string) $id ? 'selected' : '' }}>{{ $name }}</option>
+            @endforeach
+        </select>
+        @error('driver_id')<span class="help-block">{{ $message }}</span>@enderror
+    </div>
+@endisset
 <div id="company-classification-fields">
     <div class="form-group">
         <label for="reason">Motivo</label>
@@ -38,6 +50,8 @@ $(function () {
     function refreshClassification() {
         const company = $('#destination').val() === 'company';
         $('#company-classification-fields').toggle(company);
+        $('#driver-classification-fields').toggle(!company);
+        $('#driver_id').prop('disabled', company);
         $('#reason, #company_id').prop('disabled', !company);
         $('#reason').prop('required', company);
         $('#annual-fee-help').toggle(company && $('#reason').val() === 'annual_fee');
